@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+
+  # Base de données MariaDB
+  db:
+    image: mariadb:10.11
+    container_name: gestion_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: gestion_employes
+      MYSQL_USER: employe_user
+      MYSQL_PASSWORD: employe123
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - gestion_network
+
+  # Backend PHP
+  backend:
+    build: ./backend
+    container_name: gestion_backend
+    restart: always
+    volumes:
+      - ./backend:/var/www/html/backend
+    depends_on:
+      - db
+    networks:
+      - gestion_network
+
+  # Frontend React
+  frontend:
+    build: ./frontend
+    container_name: gestion_frontend
+    restart: always
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - gestion_network
+
+  # Nginx
+  nginx:
+    image: nginx:alpine
+    container_name: gestion_nginx
+    restart: always
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
+      - ./backend:/var/www/html/backend
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - gestion_network
+
+networks:
+  gestion_network:
+    driver: bridge
+
+volumes:
+  db_data:
