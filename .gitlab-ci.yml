@@ -3,6 +3,8 @@ stages:
 
 test-job:
   stage: test
+  tags:
+    - robinson
   script:
     - whoami
     - pwd
