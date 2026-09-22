@@ -1,5 +1,10 @@
 stages:
   - test
+  - build
+  - deploy
+
+variables:
+  COMPOSE_PROJECT_NAME: robinson  
 
 test-job:
   stage: test
@@ -8,4 +13,29 @@ test-job:
   script:
     - whoami
     - pwd
-  
+    - docker --version
+    - docker -compose --version
+
+build-job:  
+  stage: build
+  tags:
+    - robinson
+  script:
+    - docker-compose build --no-cache
+
+deploy-job:
+  stage: deploy
+  tags:
+    - robinson
+  script:
+    # Arrêter l'ancienne stack sans supprimer les volumes (préserve la DB)
+    - docker-compose down --remove-orphans
+    # Relancer la stack
+    - docker-compose up -d --build
+    # Attendre quelques secondes que tout démarre
+    - sleep 10
+    # Vérifier que tout tourne
+    - docker-compose ps
+  only:
+    - main      
+   
