@@ -5,33 +5,55 @@ stages:
 
 variables:
   COMPOSE_PROJECT_NAME: robinson
+  DOCKER_BUILDKIT: "1"
+  COMPOSE_DOCKER_CLI_BUILD: "1"
 
-test-job:
-  stage: test
+default:
   tags:
     - robinson
+  interruptible: true
+
+# -----------------------------------------------------------
+# 1. VÉRIFICATION DE L'ENVIRONNEMENT DU RUNNER
+# -----------------------------------------------------------
+test-job:
+  stage: test
   script:
     - whoami
     - pwd
     - docker --version || echo "docker ABSENT"
     - docker-compose --version || echo "docker-compose ABSENT"
     - ls -la /var/run/docker.sock || echo "socket ABSENT"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == "main"'
 
+# -----------------------------------------------------------
+# 2. BUILD DES IMAGES (backend + frontend en parallèle, avec cache)
+# -----------------------------------------------------------
 build-job:
   stage: build
-  tags:
-    - robinson
   script:
-    - docker-compose build
+    - docker-compose build --parallel
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  cache:
+    key: docker-cache-$CI_COMMIT_REF_SLUG
+    paths:
+      - .docker-cache/
 
+# -----------------------------------------------------------
+# 3. DÉPLOIEMENT (réutilise les images déjà buildées, sans downtime inutile)
+# -----------------------------------------------------------
 deploy-job:
   stage: deploy
-  tags:
-    - robinson
+  environment:
+    name: production
+  resource_group: production
   script:
-    - docker-compose down --remove-orphans
-    - docker-compose up -d --build
-    - sleep 10
+    - docker-compose up -d --no-build --remove-orphans
+    - echo "Attente du démarrage des conteneurs..."
+    - timeout 30 sh -c 'until docker-compose ps | grep -q "Up"; do sleep 2; done'
     - docker-compose ps
-  only:
-    - main
+    - docker image prune -f --filter "until=48h"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
