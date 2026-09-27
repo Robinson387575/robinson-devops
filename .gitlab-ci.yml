@@ -1,5 +1,6 @@
 stages:
   - test
+  - quality
   - build
   - deploy
 
@@ -13,9 +14,6 @@ default:
     - robinson
   interruptible: true
 
-# -----------------------------------------------------------
-# 1. VÉRIFICATION DE L'ENVIRONNEMENT DU RUNNER
-# -----------------------------------------------------------
 test-job:
   stage: test
   script:
@@ -27,9 +25,18 @@ test-job:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == "main"'
 
-# -----------------------------------------------------------
-# 2. BUILD DES IMAGES (backend + frontend en parallèle, avec cache)
-# -----------------------------------------------------------
+sonarqube-check:
+  stage: quality
+  script:
+    - docker run --rm
+      -e SONAR_HOST_URL="$SONAR_HOST_URL"
+      -e SONAR_TOKEN="$SONAR_TOKEN"
+      -v "$PWD:/usr/src"
+      -w /usr/src
+      sonarsource/sonar-scanner-cli:latest
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
 build-job:
   stage: build
   script:
@@ -41,9 +48,6 @@ build-job:
     paths:
       - .docker-cache/
 
-# -----------------------------------------------------------
-# 3. DÉPLOIEMENT (réutilise les images déjà buildées, sans downtime inutile)
-# -----------------------------------------------------------
 deploy-job:
   stage: deploy
   environment:
