@@ -1,4 +1,4 @@
-version: "3.8"
+name: sonarqube
 
 services:
   sonarqube:
@@ -35,9 +35,13 @@ services:
 
 volumes:
   sonarqube_data:
+    name: robinson_sonarqube_data
   sonarqube_extensions:
+    name: robinson_sonarqube_extensions
   sonarqube_logs:
+    name: robinson_sonarqube_logs
   sonar_db_data:
+    name: robinson_sonar_db_data
 
 networks:
   sonarnet:
