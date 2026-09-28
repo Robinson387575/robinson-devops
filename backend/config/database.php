@@ -8,11 +8,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit(0);
 }
 
-$host     = 'gestion_db';
-$dbname   = 'gestion_employes';
-$user     = 'employe_user';
-$password = 'employe123';
-$port     = '3306';
+$host     = getenv('DB_HOST') ?: 'gestion_db';
+$dbname   = getenv('DB_NAME') ?: 'gestion_employes';
+$user     = getenv('DB_USER') ?: 'employe_user';
+$password = getenv('DB_PASSWORD');
+$port     = getenv('DB_PORT') ?: '3306';
+
+if ($password === false || $password === '') {
+    http_response_code(500);
+    echo json_encode(['success' => false, 'message' => 'Configuration base de données manquante']);
+    exit;
+}
 
 try {
     $pdo = new PDO(
