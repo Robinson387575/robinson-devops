@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: robinson-db-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.db.storageSize }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robinson-db
+spec:
+  replicas: {{ .Values.db.replicas }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: robinson-db
+  template:
+    metadata:
+      labels:
+        app: robinson-db
+    spec:
+      containers:
+        - name: db
+          image: {{ .Values.db.image }}
+          ports:
+            - containerPort: {{ .Values.db.port }}
+          env:
+            - name: MYSQL_DATABASE
+              value: {{ .Values.db.database }}
+            - name: MYSQL_USER
+              value: {{ .Values.db.user }}
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: robinson-db-secret
+                  key: DB_PASSWORD
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: robinson-db-secret
+                  key: DB_ROOT_PASSWORD
+          volumeMounts:
+            - name: db-storage
+              mountPath: /var/lib/mysql
+      volumes:
+        - name: db-storage
+          persistentVolumeClaim:
+            claimName: robinson-db-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: robinson-db
+spec:
+  selector:
+    app: robinson-db
+  ports:
+    - port: {{ .Values.db.port }}
+      targetPort: {{ .Values.db.port }}

@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robinson-nginx
+spec:
+  replicas: {{ .Values.nginx.replicas }}
+  selector:
+    matchLabels:
+      app: robinson-nginx
+  template:
+    metadata:
+      labels:
+        app: robinson-nginx
+    spec:
+      containers:
+        - name: nginx
+          image: "{{ .Values.nginx.image }}"
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: robinson-nginx
+spec:
+  type: {{ .Values.nginx.serviceType }}
+  selector:
+    app: robinson-nginx
+  ports:
+    - port: 80
+      targetPort: 80

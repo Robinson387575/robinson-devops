@@ -1,0 +1,6 @@
+apiVersion: v2
+name: robinson
+description: Application de gestion des employés — backend PHP, frontend React, nginx, MariaDB
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

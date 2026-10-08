@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robinson-backend
+spec:
+  replicas: {{ .Values.backend.replicas }}
+  selector:
+    matchLabels:
+      app: robinson-backend
+  template:
+    metadata:
+      labels:
+        app: robinson-backend
+    spec:
+      containers:
+        - name: backend
+          image: "{{ .Values.backend.image }}:{{ .Values.backend.tag }}"
+          ports:
+            - containerPort: {{ .Values.backend.port }}
+          env:
+            - name: DB_HOST
+              value: robinson-db
+            - name: DB_NAME
+              value: {{ .Values.db.database }}
+            - name: DB_USER
+              value: {{ .Values.db.user }}
+            - name: DB_PORT
+              value: "{{ .Values.db.port }}"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: robinson-db-secret
+                  key: DB_PASSWORD
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: robinson-backend
+spec:
+  selector:
+    app: robinson-backend
+  ports:
+    - port: {{ .Values.backend.port }}
+      targetPort: {{ .Values.backend.port }}
