@@ -6,8 +6,6 @@ stages:
 
 variables:
   COMPOSE_PROJECT_NAME: robinson
-  DOCKER_BUILDKIT: "1"
-  COMPOSE_DOCKER_CLI_BUILD: "1"
   AWS_ACCOUNT_ID: "992158219590"
   ECR_REGISTRY: "992158219590.dkr.ecr.eu-north-1.amazonaws.com"
 
