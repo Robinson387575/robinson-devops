@@ -15,7 +15,7 @@ function Navbar() {
       <div style={styles.brand}>
         <div style={styles.brandLogo}>GE</div>
         <div style={styles.brandName}>
-          Gestion <span style={styles.brandSpan}>Employes</span>
+          Gestion <span style={styles.brandSpan}>Employes — Démo CI/CD</span>
         </div>
       </div>
 
