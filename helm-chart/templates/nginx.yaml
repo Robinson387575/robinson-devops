@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: nginx
-          image: "{{ .Values.nginx.image }}"
+          image: "{{ .Values.nginx.image }}:{{ .Values.nginx.tag }}"
           ports:
             - containerPort: 80
 ---

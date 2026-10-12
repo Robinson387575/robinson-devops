@@ -2,12 +2,14 @@ stages:
   - test
   - quality
   - build
-  - deploy
+  - release
 
 variables:
   COMPOSE_PROJECT_NAME: robinson
   DOCKER_BUILDKIT: "1"
   COMPOSE_DOCKER_CLI_BUILD: "1"
+  AWS_ACCOUNT_ID: "992158219590"
+  ECR_REGISTRY: "992158219590.dkr.ecr.eu-north-1.amazonaws.com"
 
 default:
   tags:
@@ -43,24 +45,34 @@ sonarqube-check:
 build-job:
   stage: build
   script:
-    - docker-compose build --parallel
+    - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+    - export IMAGE_TAG=$CI_COMMIT_SHORT_SHA
+    - docker build -t $ECR_REGISTRY/robinson-backend:$IMAGE_TAG -t $ECR_REGISTRY/robinson-backend:latest ./backend
+    - docker push $ECR_REGISTRY/robinson-backend:$IMAGE_TAG
+    - docker push $ECR_REGISTRY/robinson-backend:latest
+    - docker build -t $ECR_REGISTRY/robinson-frontend:$IMAGE_TAG -t $ECR_REGISTRY/robinson-frontend:latest ./frontend
+    - docker push $ECR_REGISTRY/robinson-frontend:$IMAGE_TAG
+    - docker push $ECR_REGISTRY/robinson-frontend:latest
+    - docker build -t $ECR_REGISTRY/robinson-nginx:$IMAGE_TAG -t $ECR_REGISTRY/robinson-nginx:latest ./nginx-build
+    - docker push $ECR_REGISTRY/robinson-nginx:$IMAGE_TAG
+    - docker push $ECR_REGISTRY/robinson-nginx:latest
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
-  cache:
-    key: docker-cache-$CI_COMMIT_REF_SLUG
-    paths:
-      - .docker-cache/
 
-deploy-job:
-  stage: deploy
-  environment:
-    name: production
-  resource_group: production
+release-job:
+  stage: release
   script:
-    - docker-compose up -d --no-build --remove-orphans
-    - echo "Attente du démarrage des conteneurs..."
-    - timeout 30 sh -c 'until docker-compose ps | grep -q "Up"; do sleep 2; done'
-    - docker-compose ps
-    - docker image prune -f --filter "until=48h"
+    - export IMAGE_TAG=$CI_COMMIT_SHORT_SHA
+    - sed -i "s/^  tag: .*/  tag: $IMAGE_TAG/" helm-chart/values.yaml
+    - sed -i "/^backend:/,/^frontend:/ s/^  tag: .*/  tag: $IMAGE_TAG/" helm-chart/values.yaml
+    - sed -i "/^frontend:/,/^nginx:/ s/^  tag: .*/  tag: $IMAGE_TAG/" helm-chart/values.yaml
+    - sed -i "/^nginx:/,/^db:/ s/^  tag: .*/  tag: $IMAGE_TAG/" helm-chart/values.yaml
+    - cat helm-chart/values.yaml
+    - git config user.email "ci-bot@robinson.local"
+    - git config user.name "CI Bot"
+    - git remote set-url origin "https://oauth2:${CI_PUSH_TOKEN}@gitlab.com/robotique3875/robinson.git"
+    - git add helm-chart/values.yaml
+    - git commit -m "ci: update image tags to $IMAGE_TAG [skip ci]" || echo "Rien à committer"
+    - git push origin HEAD:main
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'

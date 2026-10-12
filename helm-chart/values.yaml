@@ -5,7 +5,7 @@ aws:
 backend:
   image: 992158219590.dkr.ecr.eu-north-1.amazonaws.com/robinson-backend
   tag: latest
-  replicas: 1
+  replicas: 2
   port: 9000
 
 frontend:
@@ -15,8 +15,9 @@ frontend:
   port: 5173
 
 nginx:
-  image: 992158219590.dkr.ecr.eu-north-1.amazonaws.com/robinson-nginx:latest
-  replicas: 1
+  image: 992158219590.dkr.ecr.eu-north-1.amazonaws.com/robinson-nginx
+  tag: latest
+  replicas: 2
   port: 80
   serviceType: LoadBalancer
 
