@@ -17,6 +17,15 @@ spec:
           image: "{{ .Values.nginx.image }}:{{ .Values.nginx.tag }}"
           ports:
             - containerPort: 80
+            - containerPort: 443
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/nginx/certs
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: rob-tls
 ---
 apiVersion: v1
 kind: Service
@@ -27,5 +36,9 @@ spec:
   selector:
     app: robinson-nginx
   ports:
-    - port: 80
+    - name: http
+      port: 80
       targetPort: 80
+    - name: https
+      port: 443
+      targetPort: 443
