@@ -27,6 +27,8 @@ test-job:
 
 sonarqube-check:
   stage: quality
+  variables:
+    GIT_DEPTH: "0"
   script:
     - docker run --rm -v "$PWD:/w" alpine sh -c "rm -rf /w/.scannerwork /w/.sonar-cache"
     - docker run --rm
