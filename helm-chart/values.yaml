@@ -4,19 +4,19 @@ aws:
 
 backend:
   image: 992158219590.dkr.ecr.eu-north-1.amazonaws.com/robinson-backend
-  tag: fb46c7b2
+  tag: ab4a8b4e
   replicas: 2
   port: 9000
 
 frontend:
   image: 992158219590.dkr.ecr.eu-north-1.amazonaws.com/robinson-frontend
-  tag: fb46c7b2
+  tag: ab4a8b4e
   replicas: 1
   port: 5173
 
 nginx:
   image: 992158219590.dkr.ecr.eu-north-1.amazonaws.com/robinson-nginx
-  tag: fb46c7b2
+  tag: ab4a8b4e
   replicas: 2
   port: 80
   serviceType: LoadBalancer
