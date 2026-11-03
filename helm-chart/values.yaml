@@ -28,5 +28,5 @@ db:
   database: gestion_employes
   user: employe_user
   storageSize: 2Gi
-  password: ""
-  rootPassword: ""
+  password: "RobinsonDemo2026"
+  rootPassword: "RootDemo2026"
