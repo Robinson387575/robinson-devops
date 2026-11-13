@@ -32,7 +32,7 @@ function Login() {
         <div style={styles.logoWrap}>
           <div style={styles.logo}>GE</div>
         </div>
-        <h2 style={styles.title}>CONNEXION</h2>
+        <h2 style={styles.title}>Connexion</h2>
         <p style={styles.sub}>Accedez a votre espace de gestion</p>
 
         <div style={styles.field}>
