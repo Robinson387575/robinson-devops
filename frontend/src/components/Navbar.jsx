@@ -1,149 +1,144 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, Link, useNavigate } from 'react-router-dom'
+import { Menu, X } from 'lucide-react'
+
+const NAV_ITEMS = [
+  { to: '/liste', label: 'Liste' },
+  { to: '/ajout', label: 'Ajouter' },
+  { to: '/bilan', label: 'Bilan' },
+]
 
 function Navbar() {
+  const [mobileOpen, setMobileOpen] = useState(false)
   const navigate = useNavigate()
+  const user = localStorage.getItem('user') || 'admin'
 
   const handleLogout = () => {
     localStorage.removeItem('user')
+    setMobileOpen(false)
     navigate('/')
   }
 
-  const user = localStorage.getItem('user')
-
   return (
-    <nav style={styles.nav}>
-      <div style={styles.brand}>
-        <div style={styles.brandLogo}>GE</div>
-        <div style={styles.brandName}>
-          Gestion <span style={styles.brandSpan}>Employes — Démo CI/CD</span>
-        </div>
-      </div>
+    <header className="sticky top-0 z-30 bg-[#070B14]/90 backdrop-blur-md border-b border-white/10">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-8">
+        {/* Zone 1: Brand Wordmark */}
+        <div className="flex items-center gap-8 min-w-0">
+          <Link
+            to="/liste"
+            className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] rounded"
+          >
+            <svg
+              viewBox="0 0 28 24"
+              fill="none"
+              className="w-7 h-6 shrink-0"
+              aria-hidden="true"
+            >
+              <path
+                d="M2 4L14 10L26 2L19 14L23 22L12 16L4 21L9 12L2 4Z"
+                fill="#38BDF8"
+              />
+            </svg>
+            <span className="font-display text-lg font-extrabold tracking-tight text-white">
+              Gestion Employés
+            </span>
+          </Link>
 
-      <div style={styles.links}>
-        <Link to="/ajout" style={styles.linkAdd}>Ajouter</Link>
-        <Link to="/liste" style={styles.link}>Liste</Link>
-        <Link to="/bilan" style={styles.link}>Bilan</Link>
-      </div>
-
-      <div style={styles.right}>
-        <div style={styles.user}>
-          <div style={styles.avatar}>{user ? user.substring(0,2).toUpperCase() : 'AD'}</div>
-          <span style={styles.userName}>{user || 'Admin'}</span>
+          {/* Zone 2: Clean Single-Line Nav Links */}
+          <nav
+            aria-label="Navigation principale"
+            className="hidden md:flex items-center gap-6 text-sm font-medium"
+          >
+            {NAV_ITEMS.map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  `whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 ${
+                    isActive
+                      ? 'text-white border-[#38BDF8]'
+                      : 'text-slate-300 border-transparent hover:text-white'
+                  }`
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
+          </nav>
         </div>
-        <button onClick={handleLogout} style={styles.logout}>
-          Deconnexion
+
+        {/* Zone 3: User Action + Primary Magenta CTA */}
+        <div className="hidden md:flex items-center gap-5 shrink-0">
+          <span className="text-xs text-slate-400 whitespace-nowrap">
+            Connecté : <strong className="font-semibold text-slate-200">{user}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="text-sm font-medium text-slate-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Déconnexion
+          </button>
+          <Link
+            to="/ajout"
+            className="inline-flex items-center justify-center px-4 py-2 text-xs font-bold text-white bg-[#E60278] hover:bg-[#c80068] rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            Nouvel employé
+          </Link>
+        </div>
+
+        {/* Mobile Menu Toggle */}
+        <button
+          type="button"
+          onClick={() => setMobileOpen((prev) => !prev)}
+          aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+          className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-md text-slate-200 hover:bg-white/10"
+        >
+          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </div>
-    </nav>
-  )
-}
 
-const styles = {
-  nav: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: '0 32px',
-    height: '64px',
-    background: 'white',
-    borderBottom: '1px solid #e2e8f0',
-    boxShadow: '0 1px 16px rgba(0,0,0,0.05)',
-    position: 'sticky',
-    top: 0,
-    zIndex: 100,
-  },
-  brand: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '10px',
-  },
-  brandLogo: {
-    width: '36px',
-    height: '36px',
-    background: 'linear-gradient(135deg, #22c55e, #14532d)',
-    borderRadius: '10px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: 'white',
-    fontWeight: '900',
-    fontSize: '13px',
-    boxShadow: '0 2px 8px rgba(22,163,74,0.3)',
-  },
-  brandName: {
-    fontSize: '15px',
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  brandSpan: {
-    color: '#16a34a',
-  },
-  links: {
-    display: 'flex',
-    gap: '6px',
-    alignItems: 'center',
-  },
-  linkAdd: {
-    color: 'white',
-    textDecoration: 'none',
-    fontSize: '13px',
-    fontWeight: '700',
-    padding: '8px 20px',
-    borderRadius: '30px',
-    background: '#16a34a',
-    boxShadow: '0 2px 10px rgba(22,163,74,0.35)',
-    transition: 'all 0.2s',
-  },
-  link: {
-    color: '#64748b',
-    textDecoration: 'none',
-    fontSize: '13px',
-    fontWeight: '500',
-    padding: '8px 18px',
-    borderRadius: '30px',
-    transition: 'all 0.2s',
-  },
-  right: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '10px',
-  },
-  user: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
-    padding: '6px 14px 6px 6px',
-    borderRadius: '30px',
-    border: '1px solid #e2e8f0',
-    background: 'white',
-  },
-  avatar: {
-    width: '28px',
-    height: '28px',
-    borderRadius: '50%',
-    background: 'linear-gradient(135deg, #22c55e, #14532d)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: 'white',
-    fontSize: '11px',
-    fontWeight: '700',
-  },
-  userName: {
-    fontSize: '13px',
-    fontWeight: '600',
-    color: '#0f172a',
-  },
-  logout: {
-    background: 'white',
-    color: '#dc2626',
-    border: '1px solid #fca5a5',
-    fontSize: '13px',
-    padding: '7px 16px',
-    borderRadius: '30px',
-    cursor: 'pointer',
-    fontWeight: '600',
-  },
+      {/* Mobile Dropdown */}
+      {mobileOpen && (
+        <div className="md:hidden border-t border-white/10 bg-[#070B14] px-4 py-4 space-y-3">
+          <nav className="flex flex-col space-y-1">
+            {NAV_ITEMS.map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                onClick={() => setMobileOpen(false)}
+                className={({ isActive }) =>
+                  `px-3 py-2.5 rounded-md text-sm font-medium ${
+                    isActive
+                      ? 'bg-white/10 text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                  }`
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="text-sm font-medium text-slate-300 hover:text-white"
+            >
+              Déconnexion ({user})
+            </button>
+            <Link
+              to="/ajout"
+              onClick={() => setMobileOpen(false)}
+              className="px-4 py-2 text-xs font-bold text-white bg-[#E60278] rounded-md whitespace-nowrap"
+            >
+              Nouvel employé
+            </Link>
+          </div>
+        </div>
+      )}
+    </header>
+  )
 }
 
 export default Navbar

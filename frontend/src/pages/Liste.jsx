@@ -1,321 +1,715 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  Search,
+  Pencil,
+  Trash2,
+  CheckCircle2,
+  AlertCircle,
+  X,
+  Plus,
+  Users,
+  Loader2,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Download,
+} from 'lucide-react'
+
+const FILTER_OPTIONS = [
+  { key: 'all', label: 'Tous' },
+  { key: 'grand', label: 'Grand' },
+  { key: 'moyen', label: 'Moyen' },
+  { key: 'médiocre', label: 'Médiocre' },
+]
+
+function getObsStyle(obs) {
+  if (obs === 'médiocre') {
+    return { label: 'Médiocre', className: 'text-rose-400 font-semibold', rank: 1 }
+  }
+  if (obs === 'moyen') {
+    return { label: 'Moyen', className: 'text-amber-400 font-semibold', rank: 2 }
+  }
+  return { label: 'Grand', className: 'text-emerald-400 font-semibold', rank: 3 }
+}
+
+function getPreviewObs(salaire) {
+  const val = Number(salaire)
+  if (salaire === '' || Number.isNaN(val) || val < 0) return null
+  if (val < 1000) return getObsStyle('médiocre')
+  if (val <= 5000) return getObsStyle('moyen')
+  return getObsStyle('grand')
+}
+
+function formatAr(value) {
+  return `${Number(value || 0).toLocaleString('fr-FR')} Ar`
+}
 
 function Liste() {
   const [employes, setEmployes] = useState([])
-  const [message, setMessage] = useState('')
-  const [success, setSuccess] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [feedback, setFeedback] = useState(null)
   const [editEmp, setEditEmp] = useState(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
   const [search, setSearch] = useState('')
+  const [obsFilter, setObsFilter] = useState('all')
+  const [sortConfig, setSortConfig] = useState({ key: 'numEmp', direction: 'asc' })
+
+  const showFeedback = (type, text) => {
+    setFeedback({ type, text })
+  }
+
+  useEffect(() => {
+    if (!feedback || feedback.type !== 'success') return undefined
+    const timer = setTimeout(() => setFeedback(null), 4000)
+    return () => clearTimeout(timer)
+  }, [feedback])
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (deleteTarget && !deleting) setDeleteTarget(null)
+        else if (editEmp && !savingEdit) setEditEmp(null)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [editEmp, savingEdit, deleteTarget, deleting])
 
   const fetchEmployes = async () => {
-    const res = await fetch('http://localhost:8080/backend/api/employes.php')
-    const data = await res.json()
-    setEmployes(data.data)
+    try {
+      const res = await fetch('/backend/api/employes.php')
+      const data = await res.json()
+      if (data.success && Array.isArray(data.data)) {
+        setEmployes(data.data)
+      }
+    } catch {
+      showFeedback('error', 'Impossible de charger la liste des employés.')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { fetchEmployes() }, [])
+  useEffect(() => {
+    let active = true
+    fetch('/backend/api/employes.php')
+      .then((res) => res.json())
+      .then((data) => {
+        if (active && data.success && Array.isArray(data.data)) {
+          setEmployes(data.data)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setFeedback({ type: 'error', text: 'Impossible de charger la liste des employés.' })
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
-  const handleSupprimer = async (numEmp) => {
-    if (!window.confirm('Voulez-vous vraiment supprimer ?')) return
+  const stats = useMemo(() => {
+    const count = employes.length
+    const salaries = employes.map((e) => Number(e.salaire) || 0)
+    const total = salaries.reduce((sum, val) => sum + val, 0)
+    const max = count > 0 ? Math.max(...salaries) : 0
+    const avg = count > 0 ? Math.round(total / count) : 0
+    return { count, total, max, avg }
+  }, [employes])
+
+  const filterCounts = useMemo(() => {
+    const counts = { all: employes.length, grand: 0, moyen: 0, médiocre: 0 }
+    for (const e of employes) {
+      if (e.obs in counts) counts[e.obs] += 1
+    }
+    return counts
+  }, [employes])
+
+  const filteredAndSorted = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const list = employes.filter((e) => {
+      const matchesName = e.nom.toLowerCase().includes(q)
+      const matchesObs = obsFilter === 'all' || e.obs === obsFilter
+      return matchesName && matchesObs
+    })
+
+    const { key, direction } = sortConfig
+    const mult = direction === 'asc' ? 1 : -1
+
+    return [...list].sort((a, b) => {
+      if (key === 'nom') return a.nom.localeCompare(b.nom, 'fr') * mult
+      if (key === 'salaire') return (Number(a.salaire) - Number(b.salaire)) * mult
+      if (key === 'obs') {
+        return (getObsStyle(a.obs).rank - getObsStyle(b.obs).rank) * mult
+      }
+      return (Number(a.numEmp) - Number(b.numEmp)) * mult
+    })
+  }, [employes, search, obsFilter, sortConfig])
+
+  const toggleSort = (key) => {
+    setSortConfig((prev) => ({
+      key,
+      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc',
+    }))
+  }
+
+  const renderSortIcon = (key) => {
+    if (sortConfig.key !== key) {
+      return <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+    }
+    return sortConfig.direction === 'asc' ? (
+      <ArrowUp className="w-3.5 h-3.5 text-[#38BDF8]" />
+    ) : (
+      <ArrowDown className="w-3.5 h-3.5 text-[#38BDF8]" />
+    )
+  }
+
+  const handleExportCsv = () => {
+    if (filteredAndSorted.length === 0) return
+    const headers = ['Numero', 'Nom', 'Salaire (Ar)', 'Observation']
+    const rows = filteredAndSorted.map((e, i) => [
+      String(i + 1).padStart(2, '0'),
+      `"${String(e.nom).replace(/"/g, '""')}"`,
+      Number(e.salaire),
+      getObsStyle(e.obs).label,
+    ])
+    const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\n')
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'employes.csv'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    showFeedback('success', `Export CSV généré (${filteredAndSorted.length} lignes).`)
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
     try {
-      const res = await fetch('http://localhost:8080/backend/api/supprimer.php', {
+      const res = await fetch('/backend/api/supprimer.php', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ numEmp })
+        body: JSON.stringify({ numEmp: deleteTarget.numEmp }),
       })
       const data = await res.json()
-      setSuccess(data.success)
       if (data.success) {
-        setMessage('Supprimé avec succès !')
-        setTimeout(() => setMessage(''), 3000)
+        showFeedback('success', `${deleteTarget.nom} a été supprimé avec succès.`)
+        setDeleteTarget(null)
+        await fetchEmployes()
       } else {
-        setMessage('Suppression échouée, veuillez réessayer')
-        setTimeout(() => setMessage(''), 3000)
+        showFeedback('error', data.message || 'Suppression échouée, veuillez réessayer.')
       }
-      fetchEmployes()
-    } catch (err) {
-      setSuccess(false)
-      setMessage('Suppression échouée : serveur introuvable')
-      setTimeout(() => setMessage(''), 3000)
+    } catch {
+      showFeedback('error', 'Suppression échouée : serveur introuvable.')
+    } finally {
+      setDeleting(false)
     }
   }
 
-  const handleModifier = async () => {
+  const handleModifier = async (e) => {
+    e.preventDefault()
+    if (!editEmp || !editEmp.nom.trim() || editEmp.salaire === '' || Number(editEmp.salaire) < 0) {
+      return
+    }
+    setSavingEdit(true)
     try {
-      const res = await fetch('http://localhost:8080/backend/api/modifier.php', {
+      const res = await fetch('/backend/api/modifier.php', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editEmp)
+        body: JSON.stringify({
+          numEmp: editEmp.numEmp,
+          nom: editEmp.nom.trim(),
+          salaire: Number(editEmp.salaire),
+        }),
       })
       const data = await res.json()
-      setSuccess(data.success)
       if (data.success) {
-        setMessage('Modifié avec succès !')
-        setTimeout(() => setMessage(''), 3000)
+        showFeedback('success', `Informations de ${editEmp.nom.trim()} mises à jour.`)
+        setEditEmp(null)
+        await fetchEmployes()
       } else {
-        setMessage('Modification échouée, veuillez réessayer')
-        setTimeout(() => setMessage(''), 3000)
+        showFeedback('error', data.message || 'Modification échouée, veuillez réessayer.')
       }
-      setEditEmp(null)
-      fetchEmployes()
-    } catch (err) {
-      setSuccess(false)
-      setMessage('Modification échouée : serveur introuvable')
-      setTimeout(() => setMessage(''), 3000)
+    } catch {
+      showFeedback('error', 'Modification échouée : serveur introuvable.')
+    } finally {
+      setSavingEdit(false)
     }
   }
 
-  const getBadge = (obs) => {
-    if (obs === 'médiocre') return { background: '#fee2e2', color: '#991b1b' }
-    if (obs === 'moyen') return { background: '#fef9c3', color: '#854d0e' }
-    return { background: '#dcfce7', color: '#14532d' }
-  }
-
-  const filtered = employes.filter(e =>
-    e.nom.toLowerCase().includes(search.toLowerCase())
-  )
+  const editPreviewObs = editEmp ? getPreviewObs(editEmp.salaire) : null
 
   return (
-    <div style={styles.container}>
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight text-white">
+            <span className="text-[#38BDF8]">Liste</span> des employés
+          </h1>
+          <p className="text-sm text-slate-300 mt-1.5">
+            Consultez l'effectif, triez par colonne, filtrez par palier ou exportez le registre.
+          </p>
+        </div>
 
-      {/* HERO */}
-      <div style={styles.hero}>
-        <div style={styles.heroLeft}>
-          <div style={styles.heroTag}>Gestion RH</div>
-          <div style={styles.heroTitle}>
-            Liste des Employes
-            <span style={styles.heroSub}>Gerez, modifiez et supprimez les employes</span>
-          </div>
-        </div>
-        <div style={styles.heroRight}>
-          <div style={styles.statRow}>
-            <div style={styles.stat}>
-              <div style={styles.statLabel}>Total</div>
-              <div style={styles.statValue}>{employes.length}</div>
-              <div style={styles.statSub}>employes</div>
-            </div>
-            <div style={styles.stat}>
-              <div style={styles.statLabel}>Salaire Max</div>
-              <div style={styles.statValue}>
-                {employes.length > 0 ? Math.max(...employes.map(e => e.salaire)).toLocaleString() : 0}
-              </div>
-              <div style={styles.statSub}>Ariary</div>
-            </div>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          disabled={filteredAndSorted.length === 0}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-200 bg-[#0B1120]/85 border border-white/15 rounded-md hover:bg-white/10 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+        >
+          <Download className="w-3.5 h-3.5 text-[#38BDF8]" />
+          <span>Exporter CSV</span>
+        </button>
       </div>
 
-      <div style={styles.content}>
+      {/* KPI Strip */}
+      <section
+        aria-label="Indicateurs clés des effectifs"
+        className="bg-[#0B1120]/85 backdrop-blur-md border border-white/10 rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/10"
+      >
+        <div className="p-5">
+          <p className="text-xs font-medium text-slate-400">Effectif total</p>
+          <p className="text-2xl font-semibold text-white font-mono tabular-nums mt-1.5">
+            {stats.count}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">collaborateurs actifs</p>
+        </div>
 
-        {/* Message */}
-        {message && (
-          <div style={success ? styles.alertSuccess : styles.alertError}>
-            {message}
+        <div className="p-5">
+          <p className="text-xs font-medium text-slate-400">Masse salariale</p>
+          <p className="text-2xl font-semibold text-white font-mono tabular-nums mt-1.5">
+            {formatAr(stats.total)}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">total mensuel</p>
+        </div>
+
+        <div className="p-5">
+          <p className="text-xs font-medium text-slate-400">Salaire moyen</p>
+          <p className="text-2xl font-semibold text-white font-mono tabular-nums mt-1.5">
+            {formatAr(stats.avg)}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">moyenne par employé</p>
+        </div>
+
+        <div className="p-5">
+          <p className="text-xs font-medium text-slate-400">Salaire maximum</p>
+          <p className="text-2xl font-semibold text-[#38BDF8] font-mono tabular-nums mt-1.5">
+            {formatAr(stats.max)}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">plafond actuel</p>
+        </div>
+      </section>
+
+      {feedback && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm backdrop-blur-md ${
+            feedback.type === 'success'
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+              : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Fermer la notification"
+            className="p-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Table Card */}
+      <section className="bg-[#0B1120]/85 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden">
+        <div className="p-4 border-b border-white/10 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div className="relative w-full md:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Rechercher par nom..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Rechercher un employé"
+              className="w-full h-10 pl-9 pr-8 rounded-lg border border-white/15 bg-[#060911]/80 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#38BDF8] focus:ring-2 focus:ring-[#38BDF8]/20 transition-colors"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Effacer la recherche"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div
+            role="group"
+            aria-label="Filtrer par observation"
+            className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#060911]/80 border border-white/10 rounded-lg self-start md:self-auto"
+          >
+            {FILTER_OPTIONS.map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setObsFilter(opt.key)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  obsFilter === opt.key
+                    ? 'bg-[#38BDF8] text-[#060911] font-semibold'
+                    : 'text-slate-300 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                {opt.label}{' '}
+                <span
+                  className={`font-mono tabular-nums text-[11px] ml-0.5 ${
+                    obsFilter === opt.key ? 'text-[#060911]/80' : 'text-slate-500'
+                  }`}
+                >
+                  {filterCounts[opt.key]}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-white/10 bg-white/[0.03] text-xs font-semibold text-slate-400">
+                <th className="py-3 pl-5 pr-3 w-24">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('numEmp')}
+                    className="inline-flex items-center gap-1.5 hover:text-white cursor-pointer"
+                  >
+                    <span>N°</span>
+                    {renderSortIcon('numEmp')}
+                  </button>
+                </th>
+                <th className="py-3 px-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('nom')}
+                    className="inline-flex items-center gap-1.5 hover:text-white cursor-pointer"
+                  >
+                    <span>Nom de l'employé</span>
+                    {renderSortIcon('nom')}
+                  </button>
+                </th>
+                <th className="py-3 px-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('obs')}
+                    className="inline-flex items-center gap-1.5 hover:text-white cursor-pointer"
+                  >
+                    <span>Observation</span>
+                    {renderSortIcon('obs')}
+                  </button>
+                </th>
+                <th className="py-3 px-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('salaire')}
+                    className="inline-flex items-center justify-end gap-1.5 hover:text-white cursor-pointer ml-auto"
+                  >
+                    <span>Salaire mensuel</span>
+                    {renderSortIcon('salaire')}
+                  </button>
+                </th>
+                <th className="py-3 pl-3 pr-5 text-right w-44">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 text-sm">
+              {loading ? (
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <tr key={idx} className="h-12 animate-pulse">
+                    <td className="py-3 pl-5 pr-3">
+                      <div className="h-4 w-8 bg-white/10 rounded" />
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="h-4 w-40 bg-white/10 rounded" />
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="h-4 w-20 bg-white/10 rounded" />
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      <div className="h-4 w-24 bg-white/10 rounded ml-auto" />
+                    </td>
+                    <td className="py-3 pl-3 pr-5 text-right">
+                      <div className="h-4 w-28 bg-white/10 rounded ml-auto" />
+                    </td>
+                  </tr>
+                ))
+              ) : employes.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 px-6 text-center">
+                    <Users className="w-8 h-8 text-slate-600 mx-auto mb-3" />
+                    <p className="text-sm font-semibold text-white">
+                      Aucun employé enregistré
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1 mb-4">
+                      Ajoutez votre premier collaborateur pour commencer le suivi salarial.
+                    </p>
+                    <Link
+                      to="/ajout"
+                      className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#E60278] rounded-md hover:bg-[#c80068] transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Ajouter un employé</span>
+                    </Link>
+                  </td>
+                </tr>
+              ) : filteredAndSorted.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 px-6 text-center">
+                    <p className="text-sm font-semibold text-white">
+                      Aucun résultat correspondant
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1 mb-4">
+                      Aucun employé ne correspond aux critères sélectionnés.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch('')
+                        setObsFilter('all')
+                      }}
+                      className="inline-flex items-center px-3.5 py-2 text-xs font-semibold text-slate-200 bg-white/5 border border-white/15 rounded-md hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      Réinitialiser les filtres
+                    </button>
+                  </td>
+                </tr>
+              ) : (
+                filteredAndSorted.map((emp, idx) => {
+                  const obs = getObsStyle(emp.obs)
+                  return (
+                    <tr
+                      key={emp.numEmp}
+                      className="h-12 hover:bg-white/[0.04] transition-colors"
+                    >
+                      <td className="py-2.5 pl-5 pr-3 font-mono tabular-nums text-xs text-slate-400">
+                        {String(idx + 1).padStart(2, '0')}
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-white">
+                        {emp.nom}
+                      </td>
+                      <td className={`py-2.5 px-3 text-xs ${obs.className}`}>
+                        {obs.label}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-medium text-slate-100">
+                        {formatAr(emp.salaire)}
+                      </td>
+                      <td className="py-2.5 pl-3 pr-5 text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditEmp({
+                                numEmp: emp.numEmp,
+                                nom: emp.nom,
+                                salaire: String(emp.salaire),
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-[#38BDF8] hover:bg-[#38BDF8]/10 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Modifier</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(emp)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Supprimer</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {!loading && employes.length > 0 && (
+          <div className="px-5 py-3 border-t border-white/10 bg-white/[0.02] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <span>
+              Affichage de{' '}
+              <strong className="font-semibold text-white tabular-nums">
+                {filteredAndSorted.length}
+              </strong>{' '}
+              sur{' '}
+              <strong className="font-semibold text-white tabular-nums">
+                {employes.length}
+              </strong>{' '}
+              employés
+            </span>
+            <span>Seuils · Médiocre &lt; 1 000 Ar · Moyen ≤ 5 000 Ar · Grand &gt; 5 000 Ar</span>
           </div>
         )}
+      </section>
 
-        {/* Formulaire modification */}
-        {editEmp && (
-          <div style={styles.editCard}>
-            <h3 style={styles.editTitle}>Modifier l'employe</h3>
-            <div style={styles.editFields}>
-              <div style={styles.field}>
-                <label style={styles.label}>Nom</label>
-                <input
-                  style={styles.input}
-                  type="text"
-                  value={editEmp.nom}
-                  onChange={e => setEditEmp({...editEmp, nom: e.target.value})}
-                />
-              </div>
-              <div style={styles.field}>
-                <label style={styles.label}>Salaire</label>
-                <input
-                  style={styles.input}
-                  type="number"
-                  value={editEmp.salaire}
-                  onChange={e => setEditEmp({...editEmp, salaire: e.target.value})}
-                />
-              </div>
-            </div>
-            <div style={styles.editBtns}>
-              <button style={styles.btnSave} onClick={handleModifier}>
-                Sauvegarder
+      {/* Edit Modal */}
+      {editEmp && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !savingEdit) setEditEmp(null)
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md bg-[#0B1120] border border-white/15 rounded-xl p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-4 border-b border-white/10">
+              <h2 id="edit-modal-title" className="font-display text-base font-bold text-white">
+                Modifier l'employé
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditEmp(null)}
+                aria-label="Fermer"
+                className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
-              <button style={styles.btnCancel} onClick={() => setEditEmp(null)}>
+            </div>
+
+            <form onSubmit={handleModifier} className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="edit-nom"
+                  className="block text-xs font-semibold text-slate-300 mb-1.5"
+                >
+                  Nom complet
+                </label>
+                <input
+                  id="edit-nom"
+                  type="text"
+                  autoFocus
+                  required
+                  value={editEmp.nom}
+                  onChange={(e) => setEditEmp({ ...editEmp, nom: e.target.value })}
+                  className="w-full h-10 px-3.5 rounded-lg border border-white/15 bg-[#060911] text-sm text-white focus:outline-none focus:border-[#38BDF8] focus:ring-2 focus:ring-[#38BDF8]/20"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="edit-salaire"
+                  className="block text-xs font-semibold text-slate-300 mb-1.5"
+                >
+                  Salaire mensuel (Ar)
+                </label>
+                <input
+                  id="edit-salaire"
+                  type="number"
+                  min="0"
+                  step="any"
+                  required
+                  value={editEmp.salaire}
+                  onChange={(e) => setEditEmp({ ...editEmp, salaire: e.target.value })}
+                  className="w-full h-10 px-3.5 rounded-lg border border-white/15 bg-[#060911] text-sm font-mono tabular-nums text-white focus:outline-none focus:border-[#38BDF8] focus:ring-2 focus:ring-[#38BDF8]/20"
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <span className="text-slate-400">Nouvelle observation</span>
+                {editPreviewObs ? (
+                  <span className={editPreviewObs.className}>{editPreviewObs.label}</span>
+                ) : (
+                  <span className="text-slate-500">—</span>
+                )}
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setEditEmp(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-300 bg-white/5 border border-white/15 rounded-md hover:bg-white/10 cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit || !editEmp.nom.trim() || editEmp.salaire === ''}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#E60278] rounded-md hover:bg-[#c80068] disabled:opacity-60 cursor-pointer"
+                >
+                  {savingEdit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Sauvegarder</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleting) setDeleteTarget(null)
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-sm bg-[#0B1120] border border-white/15 rounded-xl p-6 shadow-2xl">
+            <h2 id="delete-modal-title" className="font-display text-base font-bold text-white">
+              Confirmer la suppression
+            </h2>
+            <p className="text-sm text-slate-300 mt-2">
+              Voulez-vous vraiment supprimer{' '}
+              <span className="font-semibold text-white">{deleteTarget.nom}</span> du registre ? Cette action est définitive.
+            </p>
+
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-300 bg-white/5 border border-white/15 rounded-md hover:bg-white/10 cursor-pointer"
+              >
                 Annuler
               </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-rose-600 rounded-md hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
+              >
+                {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Supprimer</span>
+              </button>
             </div>
           </div>
-        )}
-
-        {/* Tableau */}
-        <div style={styles.tableCard}>
-          <div style={styles.tableTop}>
-            <div style={styles.tableTitle}>Tous les employes</div>
-            <input
-              style={styles.searchInput}
-              placeholder="Rechercher..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
-          <div style={styles.thead}>
-            <span>N</span>
-            <span>Nom</span>
-            <span>Salaire</span>
-            <span>Observation</span>
-            <span>Actions</span>
-          </div>
-          {filtered.map((emp, i) => (
-            <div key={emp.numEmp} style={styles.trow}>
-              <span><div style={styles.num}>{String(i+1).padStart(2,'0')}</div></span>
-              <span style={styles.cellName}>{emp.nom}</span>
-              <span style={styles.cellSalary}>{parseFloat(emp.salaire).toLocaleString()} Ar</span>
-              <span>
-                <span style={{...styles.badge, ...getBadge(emp.obs)}}>
-                  {emp.obs}
-                </span>
-              </span>
-              <span style={styles.btnWrap}>
-                <button style={styles.btnEdit} onClick={() => setEditEmp(emp)}>
-                  Modifier
-                </button>
-                <button style={styles.btnDel} onClick={() => handleSupprimer(emp.numEmp)}>
-                  Supprimer
-                </button>
-              </span>
-            </div>
-          ))}
         </div>
-      </div>
+      )}
     </div>
   )
-}
-
-const styles = {
-  container: { background: '#f8fafc', minHeight: '100vh' },
-  hero: {
-    background: 'white', display: 'grid',
-    gridTemplateColumns: '1fr 1fr', minHeight: '160px',
-  },
-  heroLeft: {
-    background: 'linear-gradient(135deg, #14532d 0%, #16a34a 100%)',
-    padding: '36px 44px', display: 'flex',
-    flexDirection: 'column', justifyContent: 'center',
-  },
-  heroTag: {
-    display: 'inline-block',
-    background: 'rgba(255,255,255,0.15)',
-    border: '1px solid rgba(255,255,255,0.25)',
-    color: 'white', fontSize: '11px', fontWeight: '700',
-    padding: '4px 14px', borderRadius: '30px',
-    marginBottom: '12px', textTransform: 'uppercase',
-    letterSpacing: '0.8px', width: 'fit-content',
-  },
-  heroTitle: { color: 'white', fontSize: '24px', fontWeight: '900', lineHeight: '1.2' },
-  heroSub: { color: 'rgba(255,255,255,0.7)', fontWeight: '400', fontSize: '14px', display: 'block', marginTop: '6px' },
-  heroRight: { background: '#f0fdf4', padding: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  statRow: { display: 'flex', gap: '16px' },
-  stat: { background: 'white', borderRadius: '14px', padding: '20px 28px', border: '1px solid #dcfce7', boxShadow: '0 4px 24px rgba(0,0,0,0.07)', textAlign: 'center' },
-  statLabel: { fontSize: '11px', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: '600', marginBottom: '6px' },
-  statValue: { fontSize: '26px', fontWeight: '900', color: '#14532d' },
-  statSub: { fontSize: '11px', color: '#16a34a', fontWeight: '600', marginTop: '4px' },
-  content: { padding: '28px', maxWidth: '1200px', margin: '0 auto' },
-  alertSuccess: {
-    background: '#dcfce7', color: '#14532d',
-    border: '1px solid #bbf7d0', borderRadius: '10px',
-    padding: '12px 16px', fontSize: '14px', fontWeight: '600',
-    marginBottom: '16px', textAlign: 'center',
-  },
-  alertError: {
-    background: '#fee2e2', color: '#991b1b',
-    border: '1px solid #fecaca', borderRadius: '10px',
-    padding: '12px 16px', fontSize: '14px', fontWeight: '600',
-    marginBottom: '16px', textAlign: 'center',
-  },
-  editCard: {
-    background: 'white', borderRadius: '16px', padding: '24px',
-    border: '1px solid #e2e8f0',
-    boxShadow: '0 4px 24px rgba(0,0,0,0.07)', marginBottom: '20px',
-  },
-  editTitle: { fontSize: '15px', fontWeight: '800', color: '#0f172a', marginBottom: '16px' },
-  editFields: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' },
-  field: { display: 'flex', flexDirection: 'column', gap: '5px' },
-  label: { fontSize: '12px', fontWeight: '600', color: '#374151' },
-  input: {
-    padding: '10px 14px', borderRadius: '10px',
-    border: '1px solid #e2e8f0', fontSize: '14px',
-    outline: 'none', color: '#0f172a', background: '#f8fafc',
-  },
-  editBtns: { display: 'flex', gap: '10px' },
-  btnSave: {
-    padding: '9px 22px', background: '#16a34a',
-    border: 'none', color: 'white', borderRadius: '30px',
-    cursor: 'pointer', fontSize: '13px', fontWeight: '700',
-    boxShadow: '0 2px 8px rgba(22,163,74,0.3)',
-  },
-  btnCancel: {
-    padding: '9px 22px', background: '#f1f5f9',
-    border: '1px solid #e2e8f0', color: '#64748b',
-    borderRadius: '30px', cursor: 'pointer',
-    fontSize: '13px', fontWeight: '600',
-  },
-  tableCard: {
-    background: 'white', border: '1px solid #e2e8f0',
-    borderRadius: '18px', overflow: 'hidden',
-    boxShadow: '0 4px 24px rgba(0,0,0,0.07)',
-  },
-  tableTop: {
-    padding: '18px 20px', borderBottom: '1px solid #e2e8f0',
-    display: 'flex', gap: '12px', alignItems: 'center',
-  },
-  tableTitle: { fontSize: '15px', fontWeight: '800', color: '#0f172a', marginRight: 'auto' },
-  searchInput: {
-    padding: '9px 16px', background: '#f8fafc',
-    border: '1px solid #e2e8f0', borderRadius: '30px',
-    color: '#0f172a', fontSize: '13px', outline: 'none', width: '220px',
-  },
-  thead: {
-    display: 'grid',
-    gridTemplateColumns: '56px 1fr 130px 130px 200px',
-    padding: '11px 20px',
-    background: '#f0fdf4',
-    borderBottom: '1px solid #dcfce7',
-    fontSize: '10px', color: '#14532d',
-    fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.8px',
-  },
-  trow: {
-    display: 'grid',
-    gridTemplateColumns: '56px 1fr 130px 130px 200px',
-    padding: '14px 20px',
-    borderBottom: '1px solid #e2e8f0',
-    alignItems: 'center', transition: 'background 0.15s',
-  },
-  num: {
-    width: '30px', height: '30px', borderRadius: '8px',
-    background: '#dcfce7', color: '#14532d',
-    fontSize: '12px', fontWeight: '800',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-  },
-  cellName: { fontSize: '13px', fontWeight: '700', color: '#0f172a' },
-  cellSalary: { fontSize: '13px', fontWeight: '700', color: '#14532d' },
-  badge: {
-    display: 'inline-flex', padding: '5px 14px',
-    borderRadius: '30px', fontSize: '11px', fontWeight: '700',
-  },
-  btnWrap: { display: 'flex', gap: '6px' },
-  btnEdit: {
-    padding: '7px 16px', background: '#16a34a',
-    border: 'none', color: 'white', borderRadius: '30px',
-    cursor: 'pointer', fontSize: '11px', fontWeight: '700',
-    boxShadow: '0 2px 8px rgba(22,163,74,0.25)',
-  },
-  btnDel: {
-    padding: '7px 16px', background: '#dcfce7',
-    border: 'none', color: '#14532d', borderRadius: '30px',
-    cursor: 'pointer', fontSize: '11px', fontWeight: '700',
-  },
 }
 
 export default Liste

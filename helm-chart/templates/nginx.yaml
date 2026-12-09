@@ -15,17 +15,38 @@ spec:
       containers:
         - name: nginx
           image: "{{ .Values.nginx.image }}:{{ .Values.nginx.tag }}"
+          imagePullPolicy: Always
           ports:
             - containerPort: 80
+            {{- if .Values.nginx.tls.enabled }}
             - containerPort: 443
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.nginx.resources | nindent 12 }}
+          {{- if .Values.nginx.tls.enabled }}
           volumeMounts:
             - name: tls
               mountPath: /etc/nginx/certs
               readOnly: true
+          {{- end }}
+      {{- if .Values.nginx.tls.enabled }}
       volumes:
         - name: tls
           secret:
-            secretName: rob-tls
+            secretName: {{ .Values.nginx.tls.secretName }}
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -39,6 +60,8 @@ spec:
     - name: http
       port: 80
       targetPort: 80
+    {{- if .Values.nginx.tls.enabled }}
     - name: https
       port: 443
       targetPort: 443
+    {{- end }}

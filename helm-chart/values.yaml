@@ -1,25 +1,53 @@
-aws:
-  accountId: "992158219590"
-  region: eu-north-1
+# Configuration indépendante d'AWS (compatible k3s, kind, Minikube, GKE, OVH, Scaleway)
+# Registre par défaut : GitLab Container Registry
 
 backend:
   image: registry.gitlab.com/robotique3875/robinson/backend
-  tag: 4fc50c15
+  tag: latest
   replicas: 2
   port: 9000
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
 
 frontend:
   image: registry.gitlab.com/robotique3875/robinson/frontend
-  tag: 4fc50c15
-  replicas: 1
+  tag: latest
+  replicas: 2
   port: 5173
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 150m
+      memory: 128Mi
 
 nginx:
   image: registry.gitlab.com/robotique3875/robinson/nginx
-  tag: 4fc50c15
+  tag: latest
   replicas: 2
   port: 80
   serviceType: LoadBalancer
+  tls:
+    enabled: false
+    secretName: rob-tls
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 150m
+      memory: 128Mi
+
+ingress:
+  enabled: false
+  className: traefik
+  host: robinson.local
 
 db:
   image: mariadb:10.11
@@ -28,5 +56,15 @@ db:
   database: gestion_employes
   user: employe_user
   storageSize: 2Gi
-  password: "RobinsonDemo2026"
-  rootPassword: "RootDemo2026"
+  # Ne jamais commiter les vrais mots de passe ici.
+  # Fournir en CI/CD via: --set db.password=$DB_PASSWORD --set db.rootPassword=$DB_ROOT_PASSWORD
+  existingSecret: ""
+  password: ""
+  rootPassword: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

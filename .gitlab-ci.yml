@@ -2,36 +2,53 @@ stages:
   - test
   - quality
   - build
+  - security
   - release
 
 variables:
   COMPOSE_PROJECT_NAME: robinson
-  AWS_ACCOUNT_ID: "992158219590"
-  ECR_REGISTRY: "992158219590.dkr.ecr.eu-north-1.amazonaws.com"
+  DOCKER_BUILDKIT: "1"
 
 default:
   tags:
     - robinson
   interruptible: true
 
-test-job:
+# --- STAGE 1 : TESTS, LINT & VALIDATION ---
+test-frontend:
   stage: test
   script:
-    - whoami
-    - pwd
-    - docker --version || echo "docker ABSENT"
-    - docker-compose --version || echo "docker-compose ABSENT"
-    - ls -la /var/run/docker.sock || echo "socket ABSENT"
+    - >
+      docker run --rm -v "$PWD/frontend:/app" -w /app node:20-alpine sh -c "
+      if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi &&
+      npm run lint &&
+      npm run build"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == "main"'
 
+test-backend:
+  stage: test
+  script:
+    - docker run --rm -v "$PWD/backend:/app" -w /app php:8.3-cli-alpine sh -c "find . -name '*.php' -exec php -l {} +"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == "main"'
+
+lint-helm:
+  stage: test
+  script:
+    - docker run --rm -v "$PWD:/apps" -w /apps alpine/helm:latest lint ./helm-chart
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == "main"'
+
+# --- STAGE 2 : QUALITÉ DE CODE (SONARQUBE) ---
 sonarqube-check:
   stage: quality
   variables:
     GIT_DEPTH: "0"
   script:
     - docker run --rm -v "$PWD:/w" alpine sh -c "rm -rf /w/.scannerwork /w/.sonar-cache"
-    - docker run --rm
+    - >
+      docker run --rm
       -e SONAR_HOST_URL="$SONAR_HOST_URL"
       -e SONAR_TOKEN="$SONAR_TOKEN"
       -e SONAR_USER_HOME=/tmp/.sonar
@@ -42,36 +59,66 @@ sonarqube-check:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
 
-build-job:
+# --- STAGE 3 : BUILD PARALLÈLE DES IMAGES (GITLAB REGISTRY + CACHE) ---
+.build_template:
   stage: build
-  script:
+  before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - export IMAGE_TAG=$CI_COMMIT_SHORT_SHA
-    - 'docker build -t $CI_REGISTRY_IMAGE/backend:$IMAGE_TAG -t $CI_REGISTRY_IMAGE/backend:latest ./backend'
-    - 'docker push $CI_REGISTRY_IMAGE/backend:$IMAGE_TAG'
-    - 'docker push $CI_REGISTRY_IMAGE/backend:latest'
-    - 'docker build -t $CI_REGISTRY_IMAGE/frontend:$IMAGE_TAG -t $CI_REGISTRY_IMAGE/frontend:latest ./frontend'
-    - 'docker push $CI_REGISTRY_IMAGE/frontend:$IMAGE_TAG'
-    - 'docker push $CI_REGISTRY_IMAGE/frontend:latest'
-    - 'docker build -t $CI_REGISTRY_IMAGE/nginx:$IMAGE_TAG -t $CI_REGISTRY_IMAGE/nginx:latest ./nginx-build'
-    - 'docker push $CI_REGISTRY_IMAGE/nginx:$IMAGE_TAG'
-    - 'docker push $CI_REGISTRY_IMAGE/nginx:latest'
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
 
+build-backend:
+  extends: .build_template
+  script:
+    - docker pull $CI_REGISTRY_IMAGE/backend:latest || true
+    - docker build --cache-from $CI_REGISTRY_IMAGE/backend:latest -t $CI_REGISTRY_IMAGE/backend:$IMAGE_TAG -t $CI_REGISTRY_IMAGE/backend:latest ./backend
+    - docker push $CI_REGISTRY_IMAGE/backend:$IMAGE_TAG
+    - docker push $CI_REGISTRY_IMAGE/backend:latest
+
+build-frontend:
+  extends: .build_template
+  script:
+    - docker pull $CI_REGISTRY_IMAGE/frontend:latest || true
+    - docker build --cache-from $CI_REGISTRY_IMAGE/frontend:latest -t $CI_REGISTRY_IMAGE/frontend:$IMAGE_TAG -t $CI_REGISTRY_IMAGE/frontend:latest ./frontend
+    - docker push $CI_REGISTRY_IMAGE/frontend:$IMAGE_TAG
+    - docker push $CI_REGISTRY_IMAGE/frontend:latest
+
+build-nginx:
+  extends: .build_template
+  script:
+    - docker pull $CI_REGISTRY_IMAGE/nginx:latest || true
+    - docker build --cache-from $CI_REGISTRY_IMAGE/nginx:latest -f nginx-build/Dockerfile -t $CI_REGISTRY_IMAGE/nginx:$IMAGE_TAG -t $CI_REGISTRY_IMAGE/nginx:latest .
+    - docker push $CI_REGISTRY_IMAGE/nginx:$IMAGE_TAG
+    - docker push $CI_REGISTRY_IMAGE/nginx:latest
+
+# --- STAGE 4 : SCAN DE SÉCURITÉ DEVSECOPS (TRIVY) ---
+trivy-scan:
+  stage: security
+  allow_failure: true
+  script:
+    - export IMAGE_TAG=$CI_COMMIT_SHORT_SHA
+    - docker run --rm -v "$PWD:/workspace" aquasec/trivy:latest config --severity HIGH,CRITICAL /workspace/helm-chart
+    - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity HIGH,CRITICAL --no-progress $CI_REGISTRY_IMAGE/backend:$IMAGE_TAG
+    - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity HIGH,CRITICAL --no-progress $CI_REGISTRY_IMAGE/frontend:$IMAGE_TAG
+    - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity HIGH,CRITICAL --no-progress $CI_REGISTRY_IMAGE/nginx:$IMAGE_TAG
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# --- STAGE 5 : RELEASE GITOPS (MISE À JOUR DU HELM CHART) ---
 release-job:
   stage: release
   script:
     - export IMAGE_TAG=$CI_COMMIT_SHORT_SHA
-    - 'sed -i "/^backend:/,/^frontend:/ s/^  tag: .*/  tag: $IMAGE_TAG/" helm-chart/values.yaml'
-    - 'sed -i "/^frontend:/,/^nginx:/ s/^  tag: .*/  tag: $IMAGE_TAG/" helm-chart/values.yaml'
-    - 'sed -i "/^nginx:/,/^db:/ s/^  tag: .*/  tag: $IMAGE_TAG/" helm-chart/values.yaml'
+    - >
+      docker run --rm -v "$PWD:/workdir" -w /workdir -e IMAGE_TAG="$IMAGE_TAG" mikefarah/yq:4
+      '(.backend.tag = strenv(IMAGE_TAG)) | (.frontend.tag = strenv(IMAGE_TAG)) | (.nginx.tag = strenv(IMAGE_TAG))' -i helm-chart/values.yaml
     - cat helm-chart/values.yaml
     - git config user.email "ci-bot@robinson.local"
     - git config user.name "CI Bot"
-    - 'git remote set-url origin "https://oauth2:${CI_PUSH_TOKEN}@gitlab.com/robotique3875/robinson.git"'
+    - git remote set-url origin "https://oauth2:${CI_PUSH_TOKEN}@gitlab.com/robotique3875/robinson.git"
     - git add helm-chart/values.yaml
-    - 'git commit -m "ci: update image tags to $IMAGE_TAG [skip ci]" || echo "Rien a committer"'
+    - git commit -m "ci: update image tags to $IMAGE_TAG [skip ci]" || echo "Rien a committer"
     - git push origin HEAD:main
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'

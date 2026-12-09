@@ -35,11 +35,14 @@ services:
     networks:
       - gestion_network
 
-  # Frontend React
+  # Frontend React (mode dev local sur l'étape builder)
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: builder
     container_name: gestion_frontend
     restart: always
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
     volumes:
       - ./frontend:/app
       - /app/node_modules

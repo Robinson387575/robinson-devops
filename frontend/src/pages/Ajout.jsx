@@ -1,177 +1,286 @@
-import { useState } from 'react'
+import { useState, useMemo, useRef } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { CheckCircle2, AlertCircle, Loader2, UserPlus } from 'lucide-react'
+
+function getPreviewTier(salaire) {
+  if (salaire === '' || Number.isNaN(Number(salaire)) || Number(salaire) < 0) return null
+  const val = Number(salaire)
+  if (val < 1000) {
+    return {
+      key: 'médiocre',
+      label: 'Médiocre',
+      className: 'text-rose-400',
+      barColor: 'bg-rose-500',
+      rule: 'Inférieur à 1 000 Ar',
+      progress: Math.max(8, Math.min(33, (val / 1000) * 33)),
+    }
+  }
+  if (val <= 5000) {
+    return {
+      key: 'moyen',
+      label: 'Moyen',
+      className: 'text-amber-400',
+      barColor: 'bg-amber-400',
+      rule: 'Entre 1 000 et 5 000 Ar',
+      progress: 33 + ((val - 1000) / 4000) * 34,
+    }
+  }
+  return {
+    key: 'grand',
+    label: 'Grand',
+    className: 'text-emerald-400',
+    barColor: 'bg-emerald-500',
+    rule: 'Supérieur à 5 000 Ar',
+    progress: Math.min(100, 67 + ((val - 5000) / 5000) * 33),
+  }
+}
 
 function Ajout() {
   const [nom, setNom] = useState('')
   const [salaire, setSalaire] = useState('')
-  const [message, setMessage] = useState('')
-  const [success, setSuccess] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [feedback, setFeedback] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const nomInputRef = useRef(null)
+  const navigate = useNavigate()
 
-  const handleAjouter = async () => {
+  const previewTier = useMemo(() => getPreviewTier(salaire), [salaire])
+
+  const validate = () => {
+    const errs = {}
+    if (!nom.trim()) errs.nom = 'Le nom complet est requis.'
+    if (salaire === '' || Number.isNaN(Number(salaire)) || Number(salaire) < 0) {
+      errs.salaire = 'Saisissez un salaire positif ou nul.'
+    }
+    setFieldErrors(errs)
+    return Object.keys(errs).length === 0
+  }
+
+  const submitEmployee = async (redirectToList) => {
+    setFeedback(null)
+    if (!validate()) return
+
+    setSubmitting(true)
     try {
-      const res = await fetch('http://localhost:8080/backend/api/ajouter.php', {
+      const res = await fetch('/backend/api/ajouter.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nom, salaire: parseFloat(salaire) })
+        body: JSON.stringify({ nom: nom.trim(), salaire: parseFloat(salaire) }),
       })
       const data = await res.json()
-      setSuccess(data.success)
       if (data.success) {
-        setMessage('Ajouter avec succès !')
+        if (redirectToList) {
+          navigate('/liste')
+          return
+        }
+        setFeedback({ type: 'success', text: `${nom.trim()} a été ajouté au registre.` })
         setNom('')
         setSalaire('')
-        setTimeout(() => setMessage(''), 3000)
+        setFieldErrors({})
+        nomInputRef.current?.focus()
       } else {
-        setMessage('Ajout échoué, veuillez réessayer')
-        setTimeout(() => setMessage(''), 3000)
+        setFeedback({ type: 'error', text: data.message || 'Ajout échoué, veuillez réessayer.' })
       }
-    } catch (err) {
-      setSuccess(false)
-      setMessage('Ajout échoué : serveur introuvable')
-      setTimeout(() => setMessage(''), 3000)
+    } catch {
+      setFeedback({ type: 'error', text: 'Ajout échoué : serveur introuvable.' })
+    } finally {
+      setSubmitting(false)
     }
   }
 
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    submitEmployee(false)
+  }
+
   return (
-    <div style={styles.container}>
-      <div style={styles.hero}>
-        <div style={styles.heroLeft}>
-          <div style={styles.heroTag}>Gestion RH</div>
-          <div style={styles.heroTitle}>
-            Ajouter un Employe
-            <span style={styles.heroSub}>Remplissez les informations ci-dessous</span>
-          </div>
-        </div>
-        <div style={styles.heroRight}>
-          <div style={styles.heroStat}>
-            <div style={styles.heroStatLabel}>Formulaire</div>
-            <div style={styles.heroStatValue}>Ajout</div>
-            <div style={styles.heroStatSub}>employe</div>
-          </div>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight text-white">
+          <span className="text-[#38BDF8]">Ajouter</span> un employé
+        </h1>
+        <p className="text-sm text-slate-300 mt-1.5">
+          Enregistrez un nouveau collaborateur. Le palier d'observation est calculé en direct.
+        </p>
       </div>
 
-      <div style={styles.content}>
-        <div style={styles.card}>
-          <h3 style={styles.cardTitle}>Informations de l'employe</h3>
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-7 bg-[#0B1120]/85 backdrop-blur-md border border-white/10 rounded-xl p-6">
+          <h2 className="font-display text-base font-bold text-white pb-4 border-b border-white/10">
+            Informations du collaborateur
+          </h2>
 
-          {message && (
-            <div style={success ? styles.alertSuccess : styles.alertError}>
-              {message}
+          {feedback && (
+            <div
+              role="status"
+              className={`mt-5 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
+                feedback.type === 'success'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                  : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                {feedback.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                )}
+                <span>{feedback.text}</span>
+              </div>
+              {feedback.type === 'success' && (
+                <Link
+                  to="/liste"
+                  className="text-xs font-semibold text-[#38BDF8] underline underline-offset-2 whitespace-nowrap shrink-0"
+                >
+                  Voir la liste
+                </Link>
+              )}
             </div>
           )}
 
-          <div style={styles.field}>
-            <label style={styles.label}>Nom de l'employe</label>
-            <input
-              style={styles.input}
-              type="text"
-              placeholder="Ex: Jean Dupont"
-              value={nom}
-              onChange={e => setNom(e.target.value)}
-            />
-          </div>
+          <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
+            <div>
+              <label
+                htmlFor="ajout-nom"
+                className="block text-xs font-semibold text-slate-300 mb-1.5"
+              >
+                Nom complet
+              </label>
+              <input
+                ref={nomInputRef}
+                id="ajout-nom"
+                type="text"
+                autoFocus
+                placeholder="Ex. Jean Dupont"
+                value={nom}
+                onChange={(e) => {
+                  setNom(e.target.value)
+                  if (fieldErrors.nom) setFieldErrors((prev) => ({ ...prev, nom: undefined }))
+                }}
+                aria-invalid={Boolean(fieldErrors.nom)}
+                className={`w-full h-11 px-3.5 rounded-lg border bg-[#060911]/80 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 transition-colors ${
+                  fieldErrors.nom
+                    ? 'border-rose-500/60 focus:border-rose-400 focus:ring-rose-500/20'
+                    : 'border-white/15 focus:border-[#38BDF8] focus:ring-[#38BDF8]/20'
+                }`}
+              />
+              {fieldErrors.nom && (
+                <p className="mt-1.5 text-xs text-rose-400">{fieldErrors.nom}</p>
+              )}
+            </div>
 
-          <div style={styles.field}>
-            <label style={styles.label}>Salaire (Ariary)</label>
-            <input
-              style={styles.input}
-              type="number"
-              placeholder="Ex: 3000"
-              value={salaire}
-              onChange={e => setSalaire(e.target.value)}
-            />
-          </div>
+            <div>
+              <label
+                htmlFor="ajout-salaire"
+                className="block text-xs font-semibold text-slate-300 mb-1.5"
+              >
+                Salaire mensuel (Ariary)
+              </label>
+              <input
+                id="ajout-salaire"
+                type="number"
+                min="0"
+                step="any"
+                placeholder="Ex. 3000"
+                value={salaire}
+                onChange={(e) => {
+                  setSalaire(e.target.value)
+                  if (fieldErrors.salaire) {
+                    setFieldErrors((prev) => ({ ...prev, salaire: undefined }))
+                  }
+                }}
+                aria-invalid={Boolean(fieldErrors.salaire)}
+                className={`w-full h-11 px-3.5 rounded-lg border bg-[#060911]/80 text-sm font-mono tabular-nums text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 transition-colors ${
+                  fieldErrors.salaire
+                    ? 'border-rose-500/60 focus:border-rose-400 focus:ring-rose-500/20'
+                    : 'border-white/15 focus:border-[#38BDF8] focus:ring-[#38BDF8]/20'
+                }`}
+              />
+              {fieldErrors.salaire && (
+                <p className="mt-1.5 text-xs text-rose-400">{fieldErrors.salaire}</p>
+              )}
+            </div>
 
-          <button style={styles.btn} onClick={handleAjouter}>
-            Ajouter l'employe
-          </button>
-        </div>
+            {/* Live Salary Tier Indicator */}
+            <div className="pt-3 pb-1 space-y-2 border-t border-white/10">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-400">Observation calculée</span>
+                {previewTier ? (
+                  <span className={`font-semibold ${previewTier.className}`}>
+                    {previewTier.label} ·{' '}
+                    <span className="font-normal text-slate-400">{previewTier.rule}</span>
+                  </span>
+                ) : (
+                  <span className="text-slate-500">Saisissez un montant</span>
+                )}
+              </div>
+              <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-200 ${
+                    previewTier ? previewTier.barColor : 'bg-white/10'
+                  }`}
+                  style={{ width: `${previewTier ? previewTier.progress : 0}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="pt-3 flex flex-wrap items-center justify-end gap-2.5">
+              <Link
+                to="/liste"
+                className="px-4 py-2.5 text-xs font-semibold text-slate-300 bg-white/5 border border-white/15 rounded-md hover:bg-white/10 transition-colors"
+              >
+                Annuler
+              </Link>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => submitEmployee(true)}
+                className="px-4 py-2.5 text-xs font-semibold text-[#38BDF8] bg-[#38BDF8]/10 border border-[#38BDF8]/30 rounded-md hover:bg-[#38BDF8]/20 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Enregistrer et voir la liste
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#E60278] rounded-md hover:bg-[#c80068] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {submitting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <UserPlus className="w-3.5 h-3.5" />
+                )}
+                <span>Enregistrer et ajouter</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <aside className="lg:col-span-5 bg-[#0B1120]/85 backdrop-blur-md border border-white/10 rounded-xl p-6">
+          <h2 className="font-display text-base font-bold text-white pb-4 border-b border-white/10">
+            Barème de classification
+          </h2>
+          <p className="text-xs text-slate-300 mt-4 leading-relaxed">
+            Chaque fiche employé reçoit automatiquement un niveau d'observation selon son salaire mensuel déclaré :
+          </p>
+
+          <dl className="mt-4 divide-y divide-white/10 text-sm">
+            <div className="py-3 flex items-center justify-between">
+              <dt className="font-semibold text-rose-400">Médiocre</dt>
+              <dd className="font-mono tabular-nums text-xs text-slate-300">&lt; 1 000 Ar</dd>
+            </div>
+            <div className="py-3 flex items-center justify-between">
+              <dt className="font-semibold text-amber-400">Moyen</dt>
+              <dd className="font-mono tabular-nums text-xs text-slate-300">1 000 – 5 000 Ar</dd>
+            </div>
+            <div className="py-3 flex items-center justify-between">
+              <dt className="font-semibold text-emerald-400">Grand</dt>
+              <dd className="font-mono tabular-nums text-xs text-slate-300">&gt; 5 000 Ar</dd>
+            </div>
+          </dl>
+        </aside>
       </div>
     </div>
   )
-}
-
-const styles = {
-  container: { background: '#f8fafc', minHeight: '100vh' },
-  hero: {
-    background: 'white', display: 'grid',
-    gridTemplateColumns: '1fr 1fr', minHeight: '160px',
-  },
-  heroLeft: {
-    background: 'linear-gradient(135deg, #14532d 0%, #16a34a 100%)',
-    padding: '36px 44px', display: 'flex',
-    flexDirection: 'column', justifyContent: 'center',
-  },
-  heroTag: {
-    display: 'inline-block',
-    background: 'rgba(255,255,255,0.15)',
-    border: '1px solid rgba(255,255,255,0.25)',
-    color: 'white', fontSize: '11px', fontWeight: '700',
-    padding: '4px 14px', borderRadius: '30px',
-    marginBottom: '12px', textTransform: 'uppercase',
-    letterSpacing: '0.8px', width: 'fit-content',
-  },
-  heroTitle: {
-    color: 'white', fontSize: '24px',
-    fontWeight: '900', lineHeight: '1.2',
-  },
-  heroSub: {
-    color: 'rgba(255,255,255,0.7)', fontWeight: '400',
-    fontSize: '14px', display: 'block', marginTop: '6px',
-  },
-  heroRight: {
-    background: '#f0fdf4', padding: '36px',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-  },
-  heroStat: {
-    background: 'white', borderRadius: '14px',
-    padding: '20px 32px', border: '1px solid #dcfce7',
-    boxShadow: '0 4px 24px rgba(0,0,0,0.07)', textAlign: 'center',
-  },
-  heroStatLabel: { fontSize: '11px', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: '600', marginBottom: '6px' },
-  heroStatValue: { fontSize: '28px', fontWeight: '900', color: '#14532d' },
-  heroStatSub: { fontSize: '11px', color: '#16a34a', fontWeight: '600', marginTop: '4px' },
-  content: { padding: '32px', maxWidth: '600px', margin: '0 auto' },
-  card: {
-    background: 'white', borderRadius: '18px',
-    padding: '32px', border: '1px solid #e2e8f0',
-    boxShadow: '0 4px 24px rgba(0,0,0,0.07)',
-  },
-  cardTitle: {
-    fontSize: '16px', fontWeight: '800', color: '#0f172a',
-    marginBottom: '20px', paddingBottom: '12px',
-    borderBottom: '2px solid #f0fdf4',
-  },
-  alertSuccess: {
-    background: '#dcfce7', color: '#14532d',
-    border: '1px solid #bbf7d0',
-    borderRadius: '10px', padding: '12px 16px',
-    fontSize: '14px', fontWeight: '600',
-    marginBottom: '16px', textAlign: 'center',
-  },
-  alertError: {
-    background: '#fee2e2', color: '#991b1b',
-    border: '1px solid #fecaca',
-    borderRadius: '10px', padding: '12px 16px',
-    fontSize: '14px', fontWeight: '600',
-    marginBottom: '16px', textAlign: 'center',
-  },
-  field: { display: 'flex', flexDirection: 'column', gap: '5px', marginBottom: '16px' },
-  label: { fontSize: '12px', fontWeight: '600', color: '#374151' },
-  input: {
-    padding: '11px 14px', borderRadius: '10px',
-    border: '1px solid #e2e8f0', fontSize: '14px',
-    outline: 'none', color: '#0f172a', background: '#f8fafc',
-  },
-  btn: {
-    width: '100%', padding: '12px',
-    background: '#16a34a', border: 'none',
-    borderRadius: '30px', color: 'white',
-    fontSize: '15px', fontWeight: '700',
-    cursor: 'pointer',
-    boxShadow: '0 4px 14px rgba(22,163,74,0.3)',
-    marginTop: '8px',
-  },
 }
 
 export default Ajout

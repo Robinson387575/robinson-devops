@@ -1,0 +1,5 @@
+{
+  "name": "Gestion Employes",
+  "description": "Application de gestion des employes avec authentification, liste CRUD et bilan statistique des salaires.",
+  "requestFramePermissions": []
+}
