@@ -12,7 +12,6 @@ const HOST = '0.0.0.0'
 
 app.use(express.json())
 
-// MOCKED — in-memory database seeded from database/schema.sql (data lost on container sleep)
 const md5 = (value) => crypto.createHash('md5').update(String(value)).digest('hex')
 
 const users = [
@@ -33,7 +32,6 @@ function getObservation(salaire) {
   return 'grand'
 }
 
-// POST /backend/api/login.php
 app.post('/backend/api/login.php', (req, res) => {
   const username = String(req.body?.username ?? '').trim()
   const password = String(req.body?.password ?? '')
@@ -64,7 +62,6 @@ app.post('/backend/api/login.php', (req, res) => {
   })
 })
 
-// GET /backend/api/employes.php
 app.get('/backend/api/employes.php', (req, res) => {
   if (req.query.bilan !== undefined) {
     const nombre = employes.length
@@ -87,7 +84,6 @@ app.get('/backend/api/employes.php', (req, res) => {
   return res.json({ success: true, data })
 })
 
-// POST /backend/api/ajouter.php
 app.post('/backend/api/ajouter.php', (req, res) => {
   const nom = String(req.body?.nom ?? '').trim()
   const salaireRaw = req.body?.salaire
@@ -112,7 +108,6 @@ app.post('/backend/api/ajouter.php', (req, res) => {
   })
 })
 
-// PUT /backend/api/modifier.php
 app.put('/backend/api/modifier.php', (req, res) => {
   const numEmp = req.body?.numEmp
   const nom = String(req.body?.nom ?? '').trim()
@@ -138,7 +133,6 @@ app.put('/backend/api/modifier.php', (req, res) => {
   })
 })
 
-// DELETE /backend/api/supprimer.php
 app.delete('/backend/api/supprimer.php', (req, res) => {
   const numEmp = req.body?.numEmp
 

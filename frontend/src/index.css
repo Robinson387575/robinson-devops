@@ -10,11 +10,64 @@
 @layer base {
   html {
     font-family: var(--font-sans);
+    color: #0f172a;
+    background-color: #f4f7fb;
+  }
+
+  html.dark {
     color: #f1f5f9;
     background-color: #060911;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes heroKenBurns {
+  0% {
+    transform: scale(1.05) translate3d(0%, 0%, 0);
+  }
+  33% {
+    transform: scale(1.13) translate3d(-2.2%, -1.2%, 0);
+  }
+  66% {
+    transform: scale(1.1) translate3d(1.8%, -0.8%, 0);
+  }
+  100% {
+    transform: scale(1.05) translate3d(0%, 0%, 0);
+  }
+}
+
+@keyframes ambientBeamDrift {
+  0% {
+    transform: translate3d(-12%, -6%, 0) rotate(-14deg);
+    opacity: 0.22;
+  }
+  50% {
+    transform: translate3d(12%, 6%, 0) rotate(-14deg);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(-12%, -6%, 0) rotate(-14deg);
+    opacity: 0.22;
+  }
+}
+
+.animate-hero-motion {
+  animation: heroKenBurns 20s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-beam-drift {
+  animation: ambientBeamDrift 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-motion,
+  .animate-beam-drift {
+    animation: none !important;
+    transform: none !important;
   }
 }

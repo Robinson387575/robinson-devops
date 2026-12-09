@@ -11,15 +11,15 @@
     "preview": "NODE_ENV=production node server.js"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.3.5",
+    "@tailwindcss/vite": "^4.1.11",
     "chart.js": "^4.5.1",
     "express": "^4.21.2",
-    "lucide-react": "^1.89.0",
+    "lucide-react": "^0.511.0",
     "react": "^19.2.6",
     "react-chartjs-2": "^5.3.1",
     "react-dom": "^19.2.6",
     "react-router-dom": "^7.18.0",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.1.11"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
